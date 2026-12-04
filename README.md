@@ -1,57 +1,40 @@
-# 🛡️ AEGIS - AI-Enabled Drone & Counter-Drone Threat Simulation Trainer
+# 🛡️ AEGIS Lite - AI Drone & Counter-Drone Trainer
+### Mini Project | Python + Pygame
 
-> **Low-Cost, Software-Only 3D Trainer for Indian Defence Forces to Practice Counter-Drone Warfare**
-
-[![Made in India](https://img.shields.io/badge/Made%20in%20India-🇮🇳-orange)](https://github.com/Dinesh27-12-2006)
-[![SIH 2025](https://img.shields.io/badge/SIH-2025-blue)](https://sih.gov.in)
-[![Status](https://img.shields.io/badge/Status-Prototype-green)]()
+> A low-cost 2D simulation game to train soldiers to detect and neutralize enemy drones.
 
 ---
 
-## 🎯 Problem Statement
+## 📌 Project Overview
 
-Enemy drones are a growing threat on Indian borders for smuggling, surveillance, and attacks. But soldiers have no safe, low-cost way to practice stopping them.
+Enemy drones are a big threat on Indian borders. This mini project simulates that attack in a simple 2D game.
 
-Real counter-drone weapons are very expensive and risky for daily training.
+Enemy drones come from the sky towards our AEGIS Base. The player must click on the drone to neutralize it using **JAMMER** or **LASER** before it reaches the base.
 
-## 💡 Our Solution - AEGIS
+If 5 drones reach the base, Mission Failed!
 
-AEGIS creates a virtual 3D Indian Border on a normal laptop where soldiers can safely practice detecting and neutralizing enemy drones.
+## 🎯 Objective
 
-### How It Works?
-1.  **AI Enemy Attacks:** AI drones perform Single, Swarm & Night Attacks
-2.  **Trainee Defends:** Trainee must Detect, Track & Neutralize
-3.  **AI Coach Scores:** AI Coach gives Real-time Score, Reaction Time & Feedback
+- To simulate drone attacks in a safe, low-cost environment
+- To practice fast decision making and reaction time
+- To understand Counter-Drone weapons - Jammer & Laser
 
-## ✨ Key Features
+## ✨ Features
 
-- **🗺️ 3D Indian Border Simulation:** Realistic border terrain, checkposts, and night mode
-- **🤖 AI-Powered Drone Attacks:** Single Drone, Swarm Attack (5+ drones), Night Stealth Attack
-- **🛡️ Counter-Drone Weapons:**
-    - **Jammer:** Blocks drone signal
-    - **Spoofer:** Takes control of drone
-    - **Laser:** Destroys drone
-- **🧠 AI Coach:** Real-time feedback, Performance Analytics, Reaction Time Tracking
-- **💻 Runs on Normal Laptop:** No expensive hardware needed - Low Cost Solution
-- **📊 Performance Dashboard:** Score, Accuracy, Threats Neutralized
-
-## 🎮 Simulation Scenarios
-
-| Scenario | Description | Difficulty |
-| :--- | :--- | :--- |
-| **1. Single Drone** | One drone for smuggling / surveillance | Easy |
-| **2. Swarm Attack** | 5+ AI drones attack together | Medium |
-| **3. Night Attack** | Stealth drones in dark, low visibility | Hard |
+- **Enemy Drone Spawning:** Drones spawn randomly with different speeds
+- **2 Weapons:**
+    - **JAMMER:** +10 Points - Blocks drone signal
+    - **LASER:** +15 Points - Destroys drone
+- **Radar Base:** AEGIS Base with Radar station
+- **Score System:** Live Score, Missed Count
+- **Reaction Time Tracking:** Calculates average reaction time
+- **Game Over Logic:** 5 Miss = Base Breached
 
 ## 🛠️ Tech Stack
 
-- **Frontend:** HTML, CSS, JavaScript / Three.js for 3D
-- **AI Logic:** Python / Rule-based AI for Enemy Drones
-- **Simulation Engine:** Web-based 3D Simulation
-- **Tools:** VS Code, GitHub
+- **Language:** Python 3.10+
+- **Library:** Pygame
+- **IDE:** VS Code
+- **OS:** Windows / Linux
 
-## 🚀 How To Run
-
-1.  Clone this repository:
-    ```bash
-    git clone https://github.com/Dinesh27-12-2006/-AI-Enabled-Drone-Counter-Drone-Threat-Simulation-Trainer.git
+## 📁 Project Structure

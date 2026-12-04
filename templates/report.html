@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Report{% endblock %}{% block body %}
+<h1>Training report</h1><p class="sub">Summary of simulations, alerts, AI results and training performance.</p>
+<div class="row noprint"><button onclick="print()">Print or save as PDF</button><a class="btn" href="/report.csv">Download alerts (CSV)</a></div>
+<div class="grid">
+<div class="stat"><b>{{ s.sims }}</b><span>Total simulations</span></div>
+<div class="stat"><b>{{ s.alerts }}</b><span>Alerts generated</span></div>
+<div class="stat"><b>{{ s.attempts }}</b><span>Training answers</span></div>
+<div class="stat"><b>{{ s.acc }}%</b><span>Training score</span></div></div>
+<div class="two"><div class="box"><b>Classification results</b><canvas id="c1"></canvas></div>
+<div class="box"><b>Training performance</b><canvas id="c2"></canvas></div></div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const g=['#141414','#8a8a8a','#cfcfcf'];
+new Chart(c1,{type:'doughnut',data:{labels:['High','Medium'],datasets:[{data:[{{ s.high }},{{ s.medium }}],backgroundColor:g}]}});
+new Chart(c2,{type:'bar',data:{labels:['Correct','Incorrect'],datasets:[{data:[{{ s.correct }},{{ s.attempts - s.correct }}],backgroundColor:[g[0],g[1]]}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+</script>{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Alerts{% endblock %}{% block body %}
+<h1>Alert history</h1><p class="sub">Every medium and high risk classification is stored here.</p>
+<div class="row"><select id="f"><option value="">All categories</option><option>High</option><option>Medium</option></select></div>
+<div class="box">{% if alerts %}<table><thead><tr><th>Time</th><th>Scenario</th><th>Drone</th><th>Risk</th><th>Category</th><th>Operator</th></tr></thead><tbody id="tb">
+{% for a in alerts %}<tr data-c="{{ a.category }}"><td>{{ a.ts }}</td><td>{{ a.scenario }}</td><td>{{ a.drone }}</td><td>{{ (a.risk*100)|round|int }}%</td><td><span class="tag {{ a.category }}">{{ a.category }}</span></td><td>{{ a.user }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="note">No alerts yet. Run a simulation first.</p>{% endif %}</div>
+<script>document.getElementById('f').onchange=e=>document.querySelectorAll('#tb tr').forEach(r=>r.style.display=(!e.target.value||r.dataset.c===e.target.value)?'':'none')</script>
+{% endblock %}

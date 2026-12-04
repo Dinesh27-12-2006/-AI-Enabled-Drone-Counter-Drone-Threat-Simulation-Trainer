@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} - Drone Threat Trainer</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body>
+<nav><b>Drone Threat Trainer</b>
+{% for p,l in [('/','Dashboard'),('/simulation','Simulation'),('/alerts','Alerts'),('/training','Training'),('/report','Report')] %}
+<a href="{{ p }}" class="{{ 'on' if request.path==p }}">{{ l }}</a>{% endfor %}
+<span>{{ session.user }} ({{ session.role }}) · <a href="/logout">Log out</a></span></nav>
+<main>{% block body %}{% endblock %}</main></body></html>

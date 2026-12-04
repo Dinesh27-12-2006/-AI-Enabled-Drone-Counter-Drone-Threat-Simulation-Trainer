@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Dashboard{% endblock %}{% block body %}
+<h1>Dashboard</h1><p class="sub">System status and latest activity. All drones here are simulated.</p>
+<div class="grid">
+<div class="stat"><b>{{ s.sims }}</b><span>Simulations run</span></div>
+<div class="stat"><b>{{ s.drones }}</b><span>Drones observed</span></div>
+<div class="stat"><b>{{ s.alerts }}</b><span>Alerts generated</span></div>
+<div class="stat"><b>{{ s.high }}</b><span>High-risk alerts</span></div>
+<div class="stat"><b>{{ s.acc }}%</b><span>Training accuracy</span></div>
+<div class="stat"><b>{{ s.model_acc }}%</b><span>AI model accuracy (test data)</span></div></div>
+<div class="row"><a class="btn pri" href="/simulation" style="background:var(--fill);color:var(--onfill)">Start simulation</a>
+<a class="btn" href="/training">Practice training</a></div>
+<div class="box"><b>Latest alerts</b>
+{% if alerts %}<table><tr><th>Time</th><th>Alert</th><th>Category</th></tr>
+{% for a in alerts %}<tr><td>{{ a.ts }}</td><td>{{ a.message }}</td><td><span class="tag {{ a.category }}">{{ a.category }}</span></td></tr>{% endfor %}</table>
+{% else %}<p class="note">No alerts yet. Run a simulation to generate some.</p>{% endif %}</div>
+{% endblock %}

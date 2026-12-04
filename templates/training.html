@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Training{% endblock %}{% block body %}
+<h1>Counter-drone training</h1><p class="sub">Choose the safest response for each scenario. These are decision exercises only.</p>
+<div id="q"></div>
+<script>
+const Q={{ quiz|tojson }};let i=0,score=0;
+function show(){const q=Q[i],el=document.getElementById('q');
+ el.innerHTML='<div class="box"><p class="note">Scenario '+(i+1)+' of '+Q.length+'</p><b>'+q.q+'</b><div id="o"></div><p id="fb"></p></div>';
+ q.o.forEach((t,k)=>{const b=document.createElement('button');b.className='opt';b.textContent=t;b.onclick=()=>pick(k);document.getElementById('o').append(b)})}
+async function pick(k){const r=await (await fetch('/api/training',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({qid:i,choice:k})})).json();
+ const bs=document.querySelectorAll('.opt');bs.forEach(b=>b.disabled=true);bs[r.answer].classList.add('right');if(!r.correct)bs[k].classList.add('wrong');
+ if(r.correct)score++;
+ document.getElementById('fb').innerHTML=(r.correct?'<b>Correct.</b> ':'<b>Not quite.</b> ')+r.why+'<br><br><button class="pri" id="nx">'+(i<Q.length-1?'Next scenario':'See result')+'</button>';
+ document.getElementById('nx').onclick=()=>{i++;i<Q.length?show():done()}}
+function done(){document.getElementById('q').innerHTML='<div class="box"><h1>Result: '+score+' / '+Q.length+'</h1><p>'+(score>=4?'Good decision-making.':'Review the feedback and try again.')+'</p><a class="btn" href="/training">Try again</a> <a class="btn" href="/report">View report</a></div>'}
+show();
+</script>{% endblock %}

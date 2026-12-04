@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Simulation{% endblock %}{% block body %}
+<h1>Drone simulation</h1><p class="sub">The AI scores each simulated drone every second. Diamond: drone. Filled = high risk, grey = medium, hollow = normal.</p>
+<div class="row"><select id="scn"><option value="normal">Normal traffic</option><option value="unknown">Unidentified drone</option><option value="intrusion">Restricted-area intrusion</option></select>
+<button class="pri" id="start">Start</button><button id="stop" disabled>Stop and save</button><span class="note" id="msg"></span></div>
+<div class="two"><canvas id="map" width="600" height="600"></canvas>
+<div><div class="box"><b>Live tracks</b><table><thead><tr><th>ID</th><th>Speed</th><th>Range</th><th>ID tag</th><th>Risk</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="box"><b>Alert feed</b><ul id="feed" style="padding-left:18px;margin:8px 0 0"></ul></div></div></div>
+<script src="{{ url_for('static', filename='sim.js') }}"></script>{% endblock %}

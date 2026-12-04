@@ -1,0 +1,8 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body>
+<div class="login box"><h1>Drone Threat Trainer</h1><p class="sub">Log in to start training.</p>
+{% if err %}<p class="err">{{ err }}</p>{% endif %}
+<form method="post"><label>Username<input name="username" required autofocus></label>
+<label>Password<input name="password" type="password" required></label>
+<button class="pri" style="width:100%">Log in</button></form>
+<p class="note">Demo: admin / admin123 or user / user123</p></div></body></html>

@@ -1,0 +1,83 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aegis-postgres
+    environment:
+      POSTGRES_USER: aegis
+      POSTGRES_PASSWORD: aegis_dev_password
+      POSTGRES_DB: aegis_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aegis -d aegis_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mongo:
+    image: mongo:7
+    container_name: aegis-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  redis:
+    image: redis:7-alpine
+    container_name: aegis-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+  ai-service:
+    build:
+      context: ./ai-service
+    container_name: aegis-ai-service
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://aegis:aegis_dev_password@postgres:5432/aegis_db
+      YOLO_MODEL_PATH: yolov8n.pt
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  realtime-service:
+    build:
+      context: ./realtime-service
+    container_name: aegis-realtime-service
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: 4000
+      MONGO_URL: mongodb://mongo:27017/aegis_live
+      REDIS_URL: redis://redis:6379
+      AI_SERVICE_URL: http://ai-service:8000
+    depends_on:
+      - mongo
+      - redis
+      - ai-service
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: aegis-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_WS_URL: ws://localhost:4000
+      NEXT_PUBLIC_REALTIME_API: http://localhost:4000
+      NEXT_PUBLIC_AI_API: http://localhost:8000
+    depends_on:
+      - realtime-service
+      - ai-service
+
+volumes:
+  postgres_data:
+  mongo_data:
+  redis_data:

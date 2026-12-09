@@ -98,3 +98,9 @@ This repository contains **two setups**:
 ```bash
 docker compose up --build
 ```
+
+---
+
+## Developed By
+Dinesh27-12-2006  
+Mini Project - Team AEGIS

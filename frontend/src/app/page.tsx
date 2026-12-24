@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, Database, RadioTower, ShieldCheck, Wifi, WifiOff } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Activity, Database, LogOut, RadioTower, ShieldCheck, User, Wifi, WifiOff } from "lucide-react";
 import { BorderMap3D } from "@/components/BorderMap3D";
 import { ScoreCard } from "@/components/ScoreCard";
 import { AlertFeed } from "@/components/AlertFeed";
 import { AiInspector } from "@/components/AiInspector";
 import type {
   AlertItem,
+  AuthUser,
   BeamEffect,
   Drone,
   SimulationState,
@@ -55,6 +57,10 @@ function makeLocalDrone(seq: number): Drone {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
   const [sim, setSim] = useState<SimulationState>(INITIAL_SIM);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [beams, setBeams] = useState<BeamEffect[]>([]);
@@ -71,11 +77,34 @@ export default function DashboardPage() {
   const localSpawnedAtRef = useRef<Record<string, number>>({});
   const localReactionRef = useRef<number[]>([]);
 
-  const loadScores = useCallback(async () => {
+  useEffect(() => {
     try {
+      const raw = localStorage.getItem("aegis_auth");
+      if (!raw) {
+        router.replace("/login");
+        return;
+      }
+      const parsed = JSON.parse(raw) as AuthUser;
+      if (!parsed?.username) {
+        router.replace("/login");
+        return;
+      }
+      setAuthUser(parsed);
+      setAuthChecked(true);
+    } catch {
+      router.replace("/login");
+    }
+  }, [router]);
+
+  const loadScores = useCallback(async (user: AuthUser) => {
+    try {
+      const params = new URLSearchParams({
+        username: user.username,
+        role: user.role,
+      });
       const [healthRes, scoresRes] = await Promise.all([
         fetch(`${AI_API_URL}/health`),
-        fetch(`${AI_API_URL}/api/scores`),
+        fetch(`${AI_API_URL}/api/scores?${params.toString()}`),
       ]);
       if (healthRes.ok) {
         const h = await healthRes.json();
@@ -93,8 +122,10 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    loadScores();
-  }, [loadScores]);
+    if (authUser) {
+      loadScores(authUser);
+    }
+  }, [authUser, loadScores]);
 
   // Connect to Node.js WebSocket server
   useEffect(() => {
@@ -294,6 +325,7 @@ export default function DashboardPage() {
   };
 
   const handleSaveScore = async () => {
+    if (!authUser) return;
     setSavingScore(true);
     const totalHits = sim.jammerHits + sim.laserHits;
     const accuracy =
@@ -306,7 +338,7 @@ export default function DashboardPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          username: "operator_01",
+          username: authUser.username,
           mission_score: sim.score,
           jammer_hits: sim.jammerHits,
           laser_hits: sim.laserHits,
@@ -317,14 +349,14 @@ export default function DashboardPage() {
         }),
       });
       if (res.ok) {
-        await loadScores();
+        await loadScores(authUser);
       }
     } catch {
       // Optimistic local leaderboard append when FastAPI is offline
       setSavedScores((prev) => [
         {
           id: Date.now(),
-          username: "operator_01",
+          username: authUser.username,
           mission_score: sim.score,
           jammer_hits: sim.jammerHits,
           laser_hits: sim.laserHits,
@@ -340,6 +372,19 @@ export default function DashboardPage() {
       setSavingScore(false);
     }
   };
+
+  const handleLogout = () => {
+    localStorage.removeItem("aegis_auth");
+    router.replace("/login");
+  };
+
+  if (!authChecked || !authUser) {
+    return (
+      <main className="flex min-h-screen items-center justify-center text-xs text-slate-400">
+        Verifying AEGIS session...
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -383,6 +428,17 @@ export default function DashboardPage() {
             <Database className="h-3.5 w-3.5 text-emerald-400" />
             AI/DB: {aiStatus}
           </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 font-semibold text-cyan-200">
+            <User className="h-3.5 w-3.5 text-cyan-400" />
+            {authUser.username} ({authUser.role})
+          </span>
+          <button
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 font-semibold text-rose-200 transition hover:bg-rose-500/25"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Logout
+          </button>
         </div>
       </header>
 

@@ -4,12 +4,12 @@ let drones=[],simId=null,timer=null,tick=null,seen=new Set(),ids=0;
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const rnd=(a,b)=>a+Math.random()*(b-a);
 function make(kind){ // kind: normal | hostile | unknown
-  const a=rnd(0,6.283),x=C+Math.cos(a)*330,y=C+Math.sin(a)*330;let tx,ty,sp,ident=true;
-  if(kind==='normal'){const o=a+3.14+(Math.random()<.5?1:-1)*rnd(.55,.9);tx=C+Math.cos(o)*330;ty=C+Math.sin(o)*330;sp=rnd(18,38)}
-  else if(kind==='unknown'){const o=a+3.14+rnd(.45,.7);tx=C+Math.cos(o)*330;ty=C+Math.sin(o)*330;sp=rnd(30,45);ident=false}
-  else{tx=C+rnd(-20,20);ty=C+rnd(-20,20);sp=rnd(50,70);ident=false}
+  const a=rnd(0,6.283),x=C+Math.cos(a)*330,y=C+Math.sin(a)*330;let tx,ty,sp,alt=rnd(60,120),ident=true;
+  if(kind==='normal'){const o=a+3.14+(Math.random()<.5?1:-1)*rnd(.65,.95);tx=C+Math.cos(o)*330;ty=C+Math.sin(o)*330;sp=rnd(18,32)}
+  else if(kind==='unknown'){const o=a+3.14+rnd(.3,.45);tx=C+Math.cos(o)*330;ty=C+Math.sin(o)*330;sp=rnd(34,46);alt=rnd(55,95);ident=false}
+  else{tx=C+rnd(-20,20);ty=C+rnd(-20,20);sp=rnd(55,75);alt=rnd(20,45);ident=false}
   const m=Math.hypot(tx-x,ty-y);
-  return{id:'D'+(++ids),x,y,vx:(tx-x)/m*sp,vy:(ty-y)/m*sp,sp,alt:rnd(40,120),ident,kind,risk:0,cat:'Normal'}
+  return{id:'D'+(++ids),x,y,vx:(tx-x)/m*sp,vy:(ty-y)/m*sp,sp,alt,ident,kind,risk:0,cat:'Normal'}
 }
 function spawnSet(s){const k={normal:['normal','normal','normal','normal'],unknown:['normal','normal','normal','unknown'],intrusion:['normal','normal','hostile','hostile']}[s];return k.map(make)}
 function feat(d){const dx=d.x-C,dy=d.y-C,dist=Math.hypot(dx,dy);

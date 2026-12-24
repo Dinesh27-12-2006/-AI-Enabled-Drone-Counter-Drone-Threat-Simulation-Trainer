@@ -62,7 +62,8 @@ model = RandomForestClassifier(80, random_state=1).fit(Xtr, ytr)
 MODEL_ACC = round(model.score(Xte, yte) * 100, 1)
 
 def category(risk):
-    return "High" if risk >= .65 else "Medium" if risk >= .35 else "Normal"
+    score_pct = round(risk * 100)
+    return "High" if score_pct >= 70 else "Medium" if score_pct >= 40 else "Normal"
 
 # ---------- Training scenarios ----------
 QUIZ = [
@@ -94,12 +95,35 @@ def login_required(f):
 def login():
     err = None
     if request.method == "POST":
-        u = db().execute("SELECT * FROM users WHERE username=?", (request.form["username"],)).fetchone()
+        uname = request.form["username"].strip()
+        u = db().execute("SELECT * FROM users WHERE username=?", (uname,)).fetchone()
         if u and check_password_hash(u["pw"], request.form["password"]):
             session["user"], session["role"] = u["username"], u["role"]
             return redirect("/")
         err = "Wrong username or password."
     return render_template("login.html", err=err)
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    err = None
+    if request.method == "POST":
+        uname = request.form["username"].strip()
+        pw = request.form["password"]
+        confirm = request.form.get("confirm", "")
+        if len(uname) < 3:
+            err = "Username must be at least 3 characters."
+        elif len(pw) < 4:
+            err = "Password must be at least 4 characters."
+        elif pw != confirm:
+            err = "Passwords do not match."
+        elif db().execute("SELECT 1 FROM users WHERE username=?", (uname,)).fetchone():
+            err = "Username already exists."
+        else:
+            db().execute("INSERT INTO users VALUES(?,?,?)", (uname, generate_password_hash(pw), "user"))
+            db().commit()
+            session["user"], session["role"] = uname, "user"
+            return redirect("/")
+    return render_template("register.html", err=err)
 
 @app.route("/logout")
 def logout():
@@ -115,10 +139,13 @@ def stats():
     sims, drones = d.execute(f"SELECT COUNT(*), COALESCE(SUM(drones),0) FROM simulations s {w}", p).fetchone()
     cats = {r["category"]: r["n"] for r in d.execute(
         f"SELECT a.category, COUNT(*) n FROM alerts a JOIN simulations s ON s.id=a.sim_id {w} GROUP BY a.category", p)}
+    alerted_drones = d.execute(
+        f"SELECT COUNT(DISTINCT a.sim_id || ':' || a.drone) FROM alerts a JOIN simulations s ON s.id=a.sim_id {w}", p).fetchone()[0]
     tw = w.replace("s.user", "user")
     t = d.execute(f"SELECT COUNT(*) n, COALESCE(SUM(correct),0) c FROM training {tw}", p).fetchone()
+    normal = max(drones - alerted_drones, 0)
     return dict(sims=sims, drones=drones, high=cats.get("High", 0), medium=cats.get("Medium", 0),
-                alerts=sum(cats.values()), attempts=t["n"], correct=t["c"],
+                normal=normal, alerts=sum(cats.values()), attempts=t["n"], correct=t["c"],
                 acc=round(100 * t["c"] / t["n"]) if t["n"] else 0, model_acc=MODEL_ACC)
 
 def alert_rows(limit=200):
@@ -195,7 +222,7 @@ def classify():
                 db().execute("INSERT INTO alerts(sim_id,drone,category,risk,message,ts) VALUES(?,?,?,?,?,?)",
                              (j["sim_id"], d["id"], cat, risk, msg, datetime.now().isoformat(" ", "seconds")))
                 db().commit()
-        out.append({"id": d["id"], "risk": round(risk, 2), "category": cat})
+        out.append({"id": d["id"], "risk": round(risk, 2), "score": round(risk * 100), "category": cat})
     return jsonify(out)
 
 @app.route("/api/training", methods=["POST"])

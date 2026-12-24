@@ -8,15 +8,18 @@ Provides:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import io
 import os
+import secrets
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import Depends, FastAPI, File, Form, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, text
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text, create_engine, inspect, text
 from sqlalchemy.orm import Session, declarative_base, relationship, sessionmaker
 
 DATABASE_URL = os.getenv(
@@ -33,7 +36,8 @@ class User(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     username = Column(String(64), unique=True, nullable=False)
-    role = Column(String(32), nullable=False, default="operator")
+    password_hash = Column(String(256), nullable=True)
+    role = Column(String(32), nullable=False, default="user")
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     scores = relationship("TrainingScore", back_populates="user")
@@ -95,13 +99,47 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base.metadata.create_all(bind=engine)
 
 
+def _hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+    return f"{salt}${digest}"
+
+
+def _verify_password(password: str, stored: Optional[str]) -> bool:
+    if not stored or "$" not in stored:
+        return False
+    salt, expected = stored.split("$", 1)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+    return hmac.compare_digest(digest, expected)
+
+
+def _ensure_user_columns():
+    cols = {c["name"] for c in inspect(engine).get_columns("users")}
+    if "password_hash" not in cols:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(256)"))
+
+
+_ensure_user_columns()
+
+
 def _seed_default_data():
     with SessionLocal() as db:
-        if not db.query(User).filter_by(username="operator_01").first():
-            op = User(username="operator_01", role="operator")
-            admin = User(username="admin", role="admin")
-            db.add_all([admin, op])
-            db.flush()
+        defaults = [
+            ("admin", "admin123", "admin"),
+            ("user", "user123", "user"),
+            ("operator_01", "user123", "user"),
+        ]
+        for uname, pw, role in defaults:
+            existing = db.query(User).filter_by(username=uname).first()
+            if not existing:
+                db.add(User(username=uname, password_hash=_hash_password(pw), role=role))
+            elif not existing.password_hash:
+                existing.password_hash = _hash_password(pw)
+        db.flush()
+
+        op = db.query(User).filter_by(username="operator_01").first()
+        if op and db.query(TrainingScore).count() == 0:
             db.add(
                 TrainingScore(
                     user_id=op.id,
@@ -114,6 +152,7 @@ def _seed_default_data():
                     outcome="Base Defended",
                 )
             )
+        if op and db.query(MissionReport).count() == 0:
             db.add(
                 MissionReport(
                     user_id=op.id,
@@ -123,7 +162,7 @@ def _seed_default_data():
                     summary="Neutralized 11 hostile drones; 1 breached outer perimeter.",
                 )
             )
-            db.commit()
+        db.commit()
 
 
 _seed_default_data()
@@ -170,6 +209,16 @@ class TelemetryThreatRequest(BaseModel):
     closing_rate: float = Field(ge=0, le=1)
     in_restricted_zone: bool = False
     has_transponder_id: bool = False
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=4, max_length=128)
 
 
 class ScoreCreate(BaseModel):
@@ -295,15 +344,48 @@ def _get_or_create_user(db: Session, username: str) -> User:
     return user
 
 
+@app.post("/api/auth/login")
+def login(payload: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter_by(username=payload.username.strip()).first()
+    if not user or not _verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Wrong username or password.")
+    return {
+        "username": user.username,
+        "role": user.role,
+        "db_backend": db_backend,
+    }
+
+
+@app.post("/api/auth/register")
+def register(payload: RegisterRequest, db: Session = Depends(get_db)):
+    uname = payload.username.strip()
+    if len(uname) < 3:
+        raise HTTPException(status_code=400, detail="Username must be at least 3 characters.")
+    if db.query(User).filter_by(username=uname).first():
+        raise HTTPException(status_code=409, detail="Username already exists.")
+
+    user = User(username=uname, password_hash=_hash_password(payload.password), role="user")
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {
+        "username": user.username,
+        "role": user.role,
+        "db_backend": db_backend,
+    }
+
+
 @app.get("/api/scores")
-def list_scores(limit: int = 10, db: Session = Depends(get_db)):
-    rows = (
-        db.query(TrainingScore, User.username)
-        .join(User, User.id == TrainingScore.user_id)
-        .order_by(TrainingScore.id.desc())
-        .limit(limit)
-        .all()
-    )
+def list_scores(
+    limit: int = 10,
+    username: Optional[str] = None,
+    role: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    query = db.query(TrainingScore, User.username).join(User, User.id == TrainingScore.user_id)
+    if role != "admin" and username:
+        query = query.filter(User.username == username)
+    rows = query.order_by(TrainingScore.id.desc()).limit(limit).all()
     return {
         "db_backend": db_backend,
         "scores": [
@@ -344,14 +426,16 @@ def save_score(payload: ScoreCreate, db: Session = Depends(get_db)):
 
 
 @app.get("/api/reports")
-def list_reports(limit: int = 10, db: Session = Depends(get_db)):
-    rows = (
-        db.query(MissionReport, User.username)
-        .join(User, User.id == MissionReport.user_id)
-        .order_by(MissionReport.id.desc())
-        .limit(limit)
-        .all()
-    )
+def list_reports(
+    limit: int = 10,
+    username: Optional[str] = None,
+    role: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    query = db.query(MissionReport, User.username).join(User, User.id == MissionReport.user_id)
+    if role != "admin" and username:
+        query = query.filter(User.username == username)
+    rows = query.order_by(MissionReport.id.desc()).limit(limit).all()
     return {
         "db_backend": db_backend,
         "reports": [

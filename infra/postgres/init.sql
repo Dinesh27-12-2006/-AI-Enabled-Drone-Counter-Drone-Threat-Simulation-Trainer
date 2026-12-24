@@ -1,7 +1,8 @@
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     username VARCHAR(64) UNIQUE NOT NULL,
-    role VARCHAR(32) NOT NULL DEFAULT 'operator',
+    password_hash VARCHAR(256),
+    role VARCHAR(32) NOT NULL DEFAULT 'user',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -31,7 +32,8 @@ CREATE TABLE IF NOT EXISTS mission_reports (
 INSERT INTO users (username, role)
 VALUES
     ('admin', 'admin'),
-    ('operator_01', 'operator')
+    ('user', 'user'),
+    ('operator_01', 'user')
 ON CONFLICT (username) DO NOTHING;
 
 INSERT INTO training_scores (user_id, mission_score, jammer_hits, laser_hits, missed_drones, avg_reaction_ms, quiz_accuracy, outcome)

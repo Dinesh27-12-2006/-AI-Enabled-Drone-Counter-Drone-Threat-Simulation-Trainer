@@ -61,3 +61,8 @@ export interface BeamEffect {
   target: DroneLocation;
   createdAt: number;
 }
+
+export interface AuthUser {
+  username: string;
+  role: "admin" | "user";
+}

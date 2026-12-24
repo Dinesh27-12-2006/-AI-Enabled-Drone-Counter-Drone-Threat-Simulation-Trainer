@@ -30,6 +30,7 @@ button:disabled{opacity:.35}
 canvas#map{width:100%;aspect-ratio:1/1;background:var(--panel);border:1px solid var(--line);border-radius:8px}
 .opt{display:block;width:100%;text-align:left;margin:6px 0}
 .opt.right{background:var(--fill);color:var(--onfill)}.opt.wrong{text-decoration:line-through;opacity:.6}
-.login{max-width:340px;margin:12vh auto}.login input{width:100%;margin:6px 0 12px}
+.login{max-width:360px;margin:6vh auto 14px}.login input{width:100%;margin:6px 0 12px}
+.login-info{max-width:520px;margin:0 auto 24px}.login-info h2{margin:0 0 6px;font-size:16px}.login-info ul{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--mute)}.login-info li{margin:4px 0}
 .err{color:var(--ink);font-weight:700}.note{color:var(--mute);font-size:13px}
 @media print{nav,.row,.noprint{display:none}body{background:#fff}}

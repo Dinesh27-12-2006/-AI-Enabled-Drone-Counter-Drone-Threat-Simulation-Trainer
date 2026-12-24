@@ -143,7 +143,7 @@ export function AuthForm({ initialMode }: AuthFormProps) {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 py-10">
       <div className="w-full max-w-md rounded-2xl border border-tactical-border bg-tactical-panel/95 p-7 shadow-2xl backdrop-blur">
         <div className="mb-5 flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/15 text-cyan-300">
@@ -307,6 +307,30 @@ export function AuthForm({ initialMode }: AuthFormProps) {
           </p>
         )}
       </div>
+
+      {/* Counter-Drone System Information */}
+      <section className="w-full max-w-md rounded-2xl border border-tactical-border bg-tactical-panel/80 p-5 text-xs text-slate-300 shadow-lg backdrop-blur">
+        <h2 className="text-sm font-bold text-cyan-300">
+          About Counter-Drone Simulation
+        </h2>
+        <p className="mt-1.5 leading-relaxed text-slate-400">
+          Software-only tactical simulator for training operators to detect unauthorized UAVs, evaluate AI risk scores, and deploy safe countermeasures.
+        </p>
+        <ul className="mt-2.5 space-y-1.5 text-slate-400">
+          <li>
+            <strong className="text-slate-200">3D Radar &amp; AI Detection:</strong>{" "}
+            Tracks inbound drone speed, altitude, and restricted-zone breaches in real time.
+          </li>
+          <li>
+            <strong className="text-slate-200">Countermeasures:</strong>{" "}
+            Practice RF Jammer (+10 pts) and Laser (+15 pts) interception while avoiding base breaches.
+          </li>
+          <li>
+            <strong className="text-slate-200">Alerts &amp; Score Card:</strong>{" "}
+            Logs reaction speed, accuracy, and operator performance reports.
+          </li>
+        </ul>
+      </section>
     </main>
   );
 }

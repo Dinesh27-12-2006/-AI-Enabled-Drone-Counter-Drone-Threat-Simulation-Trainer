@@ -1,5 +1,5 @@
 """AI-Enabled Drone & Counter-Drone Threat Simulation Trainer (software-only, mini project)."""
-import sqlite3, csv, io
+import sqlite3, csv, io, os
 from datetime import datetime
 from functools import wraps
 import numpy as np
@@ -9,8 +9,8 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 
 app = Flask(__name__)
-app.secret_key = "change-this-secret"
-DB = "trainer.db"
+app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret")
+DB = os.environ.get("DB_PATH", "trainer.db")
 
 # ---------- Database ----------
 def db():
@@ -234,6 +234,11 @@ def train_answer():
     db().commit()
     return jsonify(correct=bool(ok), why=q["why"], answer=q["a"])
 
+init_db()
+
 if __name__ == "__main__":
-    init_db()
-    app.run(debug=True)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 5000)),
+        debug=os.environ.get("FLASK_DEBUG", "1") == "1",
+    )

@@ -12,8 +12,8 @@ function make(kind){ // kind: normal | hostile | unknown
   return{id:'D'+(++ids),x,y,vx:(tx-x)/m*sp,vy:(ty-y)/m*sp,sp,alt,ident,kind,risk:0,cat:'Normal'}
 }
 function spawnSet(s){const k={normal:['normal','normal','normal','normal'],unknown:['normal','normal','normal','unknown'],intrusion:['normal','normal','hostile','hostile']}[s];return k.map(make)}
-function feat(d){const dx=d.x-C,dy=d.y-C,dist=Math.hypot(dx,dy);
-  return{id:d.id,speed:d.sp,alt:d.alt,dist:dist,closing:Math.max(0,Math.min(1,-(d.vx*dx+d.vy*dy)/(dist*d.sp))),restricted:dist<ZONE,ident:d.ident}}
+function feat(d){const dx=d.x-C,dy=d.y-C,dist=Math.hypot(dx,dy),denom=dist*d.sp;
+  return{id:d.id,speed:d.sp,alt:d.alt,dist:dist,closing:denom>0?Math.max(0,Math.min(1,-(d.vx*dx+d.vy*dy)/denom)):0,restricted:dist<ZONE,ident:d.ident}}
 function step(dt){drones.forEach((d,i)=>{d.x+=d.vx*dt;d.y+=d.vy*dt;
   if(Math.hypot(d.x-C,d.y-C)>360)drones[i]=make(d.kind)})}
 async function classify(){

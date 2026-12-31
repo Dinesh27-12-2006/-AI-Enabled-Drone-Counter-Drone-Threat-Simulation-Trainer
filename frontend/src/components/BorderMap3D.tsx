@@ -277,22 +277,56 @@ export function BorderMap3D({
     };
     window.addEventListener("resize", onResize);
 
+    const disposeObject3D = (root: THREE.Object3D) => {
+      root.traverse((obj) => {
+        if ("geometry" in obj && obj.geometry instanceof THREE.BufferGeometry) {
+          obj.geometry.dispose();
+        }
+        if ("material" in obj && obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (m && typeof m.dispose === "function") m.dispose();
+          }
+        }
+      });
+    };
+
+    const droneMeshes = new Map<string, { group: THREE.Group; threat: ThreatLevel }>();
+
     let rafId = 0;
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       sweepLine.rotation.y -= 0.025;
 
-      // Sync drone meshes cleanly
-      while (droneLayer.children.length > 0) {
-        droneLayer.remove(droneLayer.children[0]);
+      // Sync drone meshes by ID so geometries aren't recreated every frame
+      const activeIds = new Set(dronesRef.current.map((d) => d.id));
+      for (const [id, entry] of droneMeshes.entries()) {
+        if (!activeIds.has(id)) {
+          droneLayer.remove(entry.group);
+          disposeObject3D(entry.group);
+          droneMeshes.delete(id);
+        }
       }
       for (const drone of dronesRef.current) {
-        droneLayer.add(createDroneMesh(drone));
+        const existing = droneMeshes.get(drone.id);
+        if (!existing || existing.threat !== drone.threatLevel) {
+          if (existing) {
+            droneLayer.remove(existing.group);
+            disposeObject3D(existing.group);
+          }
+          const mesh = createDroneMesh(drone);
+          droneLayer.add(mesh);
+          droneMeshes.set(drone.id, { group: mesh, threat: drone.threatLevel });
+        } else {
+          existing.group.position.set(drone.location.x, drone.location.y, drone.location.z);
+        }
       }
 
-      // Render active weapon FX beams
+      // Render active weapon FX beams with disposal
       while (fxLayer.children.length > 0) {
-        fxLayer.remove(fxLayer.children[0]);
+        const child = fxLayer.children[0];
+        fxLayer.remove(child);
+        disposeObject3D(child);
       }
       const now = Date.now();
       for (const fx of beamsRef.current) {
@@ -329,6 +363,7 @@ export function BorderMap3D({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("resize", onResize);
+      disposeObject3D(scene);
       renderer.dispose();
     };
   }, []);

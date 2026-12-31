@@ -7,11 +7,14 @@
 <div class="stat"><b>{{ s.high }} / {{ s.medium }} / {{ s.normal }}</b><span>High / Medium / Normal</span></div>
 <div class="stat"><b>{{ s.attempts }}</b><span>Training answers</span></div>
 <div class="stat"><b>{{ s.acc }}%</b><span>Training score</span></div></div>
-<div class="two"><div class="box"><b>Classification results</b><canvas id="c1"></canvas></div>
-<div class="box"><b>Training performance</b><canvas id="c2"></canvas></div></div>
+<div class="two"><div class="box"><b>Classification results</b>{% if s.high + s.medium + s.normal > 0 %}<canvas id="c1"></canvas>{% else %}<p class="note">No classification data yet. Run and stop a simulation first.</p>{% endif %}</div>
+<div class="box"><b>Training performance</b>{% if s.attempts > 0 %}<canvas id="c2"></canvas>{% else %}<p class="note">No training answers yet. Complete the Training quiz first.</p>{% endif %}</div></div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-const g=['#141414','#8a8a8a','#cfcfcf'];
-new Chart(c1,{type:'doughnut',data:{labels:['High (70-100)','Medium (40-69)','Normal (0-39)'],datasets:[{data:[{{ s.high }},{{ s.medium }},{{ s.normal }}],backgroundColor:['#ef4444','#f59e0b','#10b981']}]}});
-new Chart(c2,{type:'bar',data:{labels:['Correct','Incorrect'],datasets:[{data:[{{ s.correct }},{{ s.attempts - s.correct }}],backgroundColor:[g[0],g[1]]}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+if (typeof Chart !== 'undefined') {
+  const g=['#141414','#8a8a8a','#cfcfcf'];
+  const el1=document.getElementById('c1'), el2=document.getElementById('c2');
+  if (el1) new Chart(el1,{type:'doughnut',data:{labels:['High (70-100)','Medium (40-69)','Normal (0-39)'],datasets:[{data:[{{ s.high }},{{ s.medium }},{{ s.normal }}],backgroundColor:['#ef4444','#f59e0b','#10b981']}]}});
+  if (el2) new Chart(el2,{type:'bar',data:{labels:['Correct','Incorrect'],datasets:[{data:[{{ s.correct }},{{ s.attempts - s.correct }}],backgroundColor:[g[0],g[1]]}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+}
 </script>{% endblock %}

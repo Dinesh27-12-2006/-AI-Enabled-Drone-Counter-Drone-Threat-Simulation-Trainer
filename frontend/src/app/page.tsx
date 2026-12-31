@@ -73,9 +73,12 @@ export default function DashboardPage() {
   const [savingScore, setSavingScore] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const simRef = useRef<SimulationState>(INITIAL_SIM);
   const localSeqRef = useRef(1);
   const localSpawnedAtRef = useRef<Record<string, number>>({});
   const localReactionRef = useRef<number[]>([]);
+
+  simRef.current = sim;
 
   useEffect(() => {
     try {
@@ -127,8 +130,9 @@ export default function DashboardPage() {
     }
   }, [authUser, loadScores]);
 
-  // Connect to Node.js WebSocket server
+  // Connect to Node.js WebSocket server once authenticated
   useEffect(() => {
+    if (!authUser) return;
     let closed = false;
     let ws: WebSocket | null = null;
 
@@ -178,61 +182,65 @@ export default function DashboardPage() {
       closed = true;
       ws?.close();
     };
-  }, []);
+  }, [authUser]);
 
   // Local 3D simulation fallback loop when Node.js WebSocket server is offline
   useEffect(() => {
     if (wsConnected || !sim.running || sim.gameOver) return;
 
     const interval = setInterval(() => {
-      setSim((prev) => {
-        if (!prev.running || prev.gameOver) return prev;
-        let missedAdded = 0;
-        const nextDrones: Drone[] = [];
+      const prev = simRef.current;
+      if (!prev.running || prev.gameOver) return;
 
-        for (const d of prev.activeDrones) {
-          const dist = Math.hypot(d.location.x, d.location.z);
-          if (dist <= 10) {
-            missedAdded += 1;
-            const breachAlert: AlertItem = {
-              id: `LOCAL-${Date.now()}-${d.id}`,
-              droneId: d.id,
-              severity: "High",
-              message: `BREACH: ${d.id} reached AEGIS Base`,
-              timestamp: new Date().toISOString(),
-            };
-            setAlerts((a) => [breachAlert, ...a].slice(0, 25));
-            continue;
-          }
-          const step = (d.speed / 25) * 0.6;
-          const nx = d.location.x / dist;
-          const nz = d.location.z / dist;
-          const x = Number((d.location.x - nx * step).toFixed(2));
-          const z = Number((d.location.z - nz * step).toFixed(2));
-          const distanceToBase = Number(Math.hypot(x, z).toFixed(1));
-          nextDrones.push({
-            ...d,
-            location: { ...d.location, x, z },
-            distanceToBase,
-            threatLevel: distanceToBase < 45 || d.speed > 42 ? "High" : "Medium",
+      let missedAdded = 0;
+      const nextDrones: Drone[] = [];
+      const newAlerts: AlertItem[] = [];
+
+      for (const d of prev.activeDrones) {
+        const dist = Math.hypot(d.location.x, d.location.z);
+        if (dist <= 10) {
+          missedAdded += 1;
+          newAlerts.push({
+            id: `LOCAL-${Date.now()}-${d.id}`,
+            droneId: d.id,
+            severity: "High",
+            message: `BREACH: ${d.id} reached AEGIS Base`,
+            timestamp: new Date().toISOString(),
           });
+          continue;
         }
+        const step = (d.speed / 25) * 0.6;
+        const nx = d.location.x / dist;
+        const nz = d.location.z / dist;
+        const x = Number((d.location.x - nx * step).toFixed(2));
+        const z = Number((d.location.z - nz * step).toFixed(2));
+        const distanceToBase = Number(Math.hypot(x, z).toFixed(1));
+        nextDrones.push({
+          ...d,
+          location: { ...d.location, x, z },
+          distanceToBase,
+          threatLevel: distanceToBase < 45 || d.speed > 42 ? "High" : "Medium",
+        });
+      }
 
-        if (nextDrones.length < 4 && Math.random() < 0.18) {
-          const d = makeLocalDrone(localSeqRef.current++);
-          localSpawnedAtRef.current[d.id] = Date.now();
-          nextDrones.push(d);
-        }
+      if (nextDrones.length < 4 && Math.random() < 0.18) {
+        const d = makeLocalDrone(localSeqRef.current++);
+        localSpawnedAtRef.current[d.id] = Date.now();
+        nextDrones.push(d);
+      }
 
-        const totalMissed = prev.missed + missedAdded;
-        const breached = totalMissed >= prev.maxMisses;
-        return {
-          ...prev,
-          missed: totalMissed,
-          gameOver: breached,
-          running: breached ? false : prev.running,
-          activeDrones: nextDrones,
-        };
+      if (newAlerts.length > 0) {
+        setAlerts((a) => [...newAlerts, ...a].slice(0, 25));
+      }
+
+      const totalMissed = prev.missed + missedAdded;
+      const breached = totalMissed >= prev.maxMisses;
+      setSim({
+        ...prev,
+        missed: totalMissed,
+        gameOver: breached,
+        running: breached ? false : prev.running,
+        activeDrones: nextDrones,
       });
     }, 250);
 
@@ -281,46 +289,45 @@ export default function DashboardPage() {
   const handleEngageDrone = (droneId: string, weapon: WeaponType) => {
     if (sendWs({ type: "DEPLOY_COUNTERMEASURE", droneId, weapon })) return;
 
-    setSim((prev) => {
-      const target = prev.activeDrones.find((d) => d.id === droneId);
-      if (!target) return prev;
+    const prev = simRef.current;
+    const target = prev.activeDrones.find((d) => d.id === droneId);
+    if (!target) return;
 
-      const spawned = localSpawnedAtRef.current[droneId] || Date.now() - 800;
-      const reactionMs = Date.now() - spawned;
-      localReactionRef.current.push(reactionMs);
-      const avgReactionMs = Math.round(
-        localReactionRef.current.reduce((a, b) => a + b, 0) /
-          localReactionRef.current.length
-      );
-      const points = weapon === "LASER" ? 15 : 10;
+    const spawned = localSpawnedAtRef.current[droneId] || Date.now() - 800;
+    const reactionMs = Date.now() - spawned;
+    localReactionRef.current.push(reactionMs);
+    const avgReactionMs = Math.round(
+      localReactionRef.current.reduce((a, b) => a + b, 0) /
+        localReactionRef.current.length
+    );
+    const points = weapon === "LASER" ? 15 : 10;
 
-      setBeams((b) => [
-        ...b.filter((item) => Date.now() - item.createdAt < 600),
-        {
-          id: `${droneId}-${Date.now()}`,
-          weapon,
-          target: target.location,
-          createdAt: Date.now(),
-        },
-      ]);
+    setBeams((b) => [
+      ...b.filter((item) => Date.now() - item.createdAt < 600),
+      {
+        id: `${droneId}-${Date.now()}`,
+        weapon,
+        target: target.location,
+        createdAt: Date.now(),
+      },
+    ]);
 
-      const hitAlert: AlertItem = {
-        id: `ALT-${Date.now()}`,
-        droneId,
-        severity: "Normal",
-        message: `${droneId} neutralized via ${weapon} (+${points} pts, ${reactionMs} ms)`,
-        timestamp: new Date().toISOString(),
-      };
-      setAlerts((a) => [hitAlert, ...a].slice(0, 25));
+    const hitAlert: AlertItem = {
+      id: `ALT-${Date.now()}-${droneId}`,
+      droneId,
+      severity: "Normal",
+      message: `${droneId} neutralized via ${weapon} (+${points} pts, ${reactionMs} ms)`,
+      timestamp: new Date().toISOString(),
+    };
+    setAlerts((a) => [hitAlert, ...a].slice(0, 25));
 
-      return {
-        ...prev,
-        score: prev.score + points,
-        jammerHits: prev.jammerHits + (weapon === "JAMMER" ? 1 : 0),
-        laserHits: prev.laserHits + (weapon === "LASER" ? 1 : 0),
-        avgReactionMs,
-        activeDrones: prev.activeDrones.filter((d) => d.id !== droneId),
-      };
+    setSim({
+      ...prev,
+      score: prev.score + points,
+      jammerHits: prev.jammerHits + (weapon === "JAMMER" ? 1 : 0),
+      laserHits: prev.laserHits + (weapon === "LASER" ? 1 : 0),
+      avgReactionMs,
+      activeDrones: prev.activeDrones.filter((d) => d.id !== droneId),
     });
   };
 

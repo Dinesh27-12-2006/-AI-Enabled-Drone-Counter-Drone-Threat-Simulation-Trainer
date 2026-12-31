@@ -212,7 +212,14 @@ def sim_stop():
 def classify():
     j = request.json; out = []
     for d in j["drones"]:
-        f = [[d["speed"], d["alt"], d["dist"], d["closing"], int(d["restricted"]), int(d["ident"])]]
+        f = [[
+            float(d.get("speed") or 0),
+            float(d.get("alt") or 0),
+            float(d.get("dist") or 0),
+            float(d.get("closing") or 0),
+            int(bool(d.get("restricted"))),
+            int(bool(d.get("ident"))),
+        ]]
         risk = float(model.predict_proba(f)[0][1]); cat = category(risk)
         if cat != "Normal":
             seen = db().execute("SELECT 1 FROM alerts WHERE sim_id=? AND drone=? AND category=?",

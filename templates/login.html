@@ -5,7 +5,7 @@
 <form method="post"><label>Username<input name="username" required autofocus></label>
 <label>Password<input name="password" type="password" required></label>
 <button class="pri" style="width:100%">Log in</button></form>
-<p class="note">Demo: admin / admin123 or user / user123</p>
+{% if demo_enabled %}<p class="note">Demo mode active: admin / admin123 or user / user123</p>{% else %}<p class="note">Sign in with your operator credentials or register below.</p>{% endif %}
 <p class="note">New operator? <a href="/register">Create an account</a></p></div>
 <section class="box login-info">
 <h2>About Counter-Drone Threat Simulation</h2>

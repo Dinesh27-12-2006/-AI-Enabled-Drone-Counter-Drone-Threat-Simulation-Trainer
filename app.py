@@ -1,5 +1,5 @@
 """AI-Enabled Drone & Counter-Drone Threat Simulation Trainer (software-only, mini project)."""
-import sqlite3, csv, io, os
+import sqlite3, csv, io, os, math, secrets
 from datetime import datetime
 from functools import wraps
 import numpy as np
@@ -9,8 +9,9 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret")
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 DB = os.environ.get("DB_PATH", "trainer.db")
+DEMO_ENABLED = os.environ.get("ENABLE_DEMO_USERS", "0") == "1"
 
 # ---------- Database ----------
 def db():
@@ -36,7 +37,19 @@ def init_db():
     CREATE TABLE IF NOT EXISTS training(id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT, qid INTEGER,
         correct INTEGER, ts TEXT);
     """)
-    for u, p, r in [("admin", "admin123", "admin"), ("user", "user123", "user")]:
+    seed_accounts = []
+    admin_pw = os.environ.get("ADMIN_PASSWORD")
+    demo_user_pw = os.environ.get("DEMO_USER_PASSWORD")
+    if admin_pw:
+        seed_accounts.append(("admin", admin_pw, "admin"))
+    if demo_user_pw:
+        seed_accounts.append(("user", demo_user_pw, "user"))
+    if os.environ.get("ENABLE_DEMO_USERS", "0") == "1":
+        if not admin_pw:
+            seed_accounts.append(("admin", "admin123", "admin"))
+        if not demo_user_pw:
+            seed_accounts.append(("user", "user123", "user"))
+    for u, p, r in seed_accounts:
         c.execute("INSERT OR IGNORE INTO users VALUES(?,?,?)", (u, generate_password_hash(p), r))
     c.commit(); c.close()
 
@@ -88,27 +101,32 @@ QUIZ = [
 def login_required(f):
     @wraps(f)
     def w(*a, **k):
-        return f(*a, **k) if "user" in session else redirect("/login")
+        if "user" not in session:
+            if request.path.startswith("/api/"):
+                return jsonify(error="Authentication required."), 401
+            return redirect("/login")
+        return f(*a, **k)
     return w
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     err = None
     if request.method == "POST":
-        uname = request.form["username"].strip()
+        uname = request.form.get("username", "").strip()
+        pw = request.form.get("password", "")
         u = db().execute("SELECT * FROM users WHERE username=?", (uname,)).fetchone()
-        if u and check_password_hash(u["pw"], request.form["password"]):
+        if u and check_password_hash(u["pw"], pw):
             session["user"], session["role"] = u["username"], u["role"]
             return redirect("/")
         err = "Wrong username or password."
-    return render_template("login.html", err=err)
+    return render_template("login.html", err=err, demo_enabled=DEMO_ENABLED)
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
     err = None
     if request.method == "POST":
-        uname = request.form["username"].strip()
-        pw = request.form["password"]
+        uname = request.form.get("username", "").strip()
+        pw = request.form.get("password", "")
         confirm = request.form.get("confirm", "")
         if len(uname) < 3:
             err = "Username must be at least 3 characters."
@@ -190,54 +208,137 @@ def report_csv():
                     headers={"Content-Disposition": "attachment; filename=alert_report.csv"})
 
 # ---------- APIs ----------
+def _json_body():
+    """Parse and validate a JSON object request body."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return None, (jsonify(error="Request body must be a JSON object."), 400)
+    return data, None
+
+def _int_in_range(val, field, min_val, max_val=None):
+    """Validate an integer value within optional bounds."""
+    if isinstance(val, bool) or not isinstance(val, int):
+        return None, (jsonify(error=f"'{field}' must be an integer."), 400)
+    if val < min_val or (max_val is not None and val > max_val):
+        return None, (jsonify(error=f"'{field}' is out of range."), 400)
+    return val, None
+
+def _finite_float(val, field, min_val=0.0, max_val=None):
+    """Validate a finite numeric value within optional bounds."""
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None, (jsonify(error=f"'{field}' must be a number."), 400)
+    num = float(val)
+    if not math.isfinite(num) or num < min_val or (max_val is not None and num > max_val):
+        return None, (jsonify(error=f"'{field}' is invalid or out of range."), 400)
+    return num, None
+
+def _owned_sim(sim_id):
+    """Verify simulation exists and belongs to the current user (or admin)."""
+    sid, err = _int_in_range(sim_id, "sim_id", 1)
+    if err:
+        return None, err
+    row = db().execute("SELECT id, user FROM simulations WHERE id=?", (sid,)).fetchone()
+    if not row:
+        return None, (jsonify(error="Simulation not found."), 404)
+    if session.get("role") != "admin" and row["user"] != session.get("user"):
+        return None, (jsonify(error="Forbidden: simulation belongs to another user."), 403)
+    return row, None
+
 @app.route("/api/sim/start", methods=["POST"])
 @login_required
 def sim_start():
+    j, err = _json_body()
+    if err:
+        return err
+    scenario = j.get("scenario")
+    if not isinstance(scenario, str) or not scenario.strip() or len(scenario.strip()) > 64:
+        return jsonify(error="'scenario' must be a non-empty string."), 400
     c = db().execute("INSERT INTO simulations(user,scenario,started) VALUES(?,?,?)",
-                     (session["user"], request.json["scenario"], datetime.now().isoformat(" ", "seconds")))
+                     (session["user"], scenario.strip(), datetime.now().isoformat(" ", "seconds")))
     db().commit()
     return jsonify(sim_id=c.lastrowid)
 
 @app.route("/api/sim/stop", methods=["POST"])
 @login_required
 def sim_stop():
-    j = request.json
+    j, err = _json_body()
+    if err:
+        return err
+    sim, err = _owned_sim(j.get("sim_id"))
+    if err:
+        return err
+    drones, err = _int_in_range(j.get("drones"), "drones", 0, 10000)
+    if err:
+        return err
     db().execute("UPDATE simulations SET ended=?, drones=? WHERE id=?",
-                 (datetime.now().isoformat(" ", "seconds"), j["drones"], j["sim_id"]))
+                 (datetime.now().isoformat(" ", "seconds"), drones, sim["id"]))
     db().commit()
     return jsonify(ok=True)
 
 @app.route("/api/classify", methods=["POST"])
 @login_required
 def classify():
-    j = request.json; out = []
-    for d in j["drones"]:
-        f = [[
-            float(d.get("speed") or 0),
-            float(d.get("alt") or 0),
-            float(d.get("dist") or 0),
-            float(d.get("closing") or 0),
-            int(bool(d.get("restricted"))),
-            int(bool(d.get("ident"))),
-        ]]
-        risk = float(model.predict_proba(f)[0][1]); cat = category(risk)
+    j, err = _json_body()
+    if err:
+        return err
+    sim, err = _owned_sim(j.get("sim_id"))
+    if err:
+        return err
+    drones = j.get("drones")
+    if not isinstance(drones, list) or len(drones) == 0 or len(drones) > 100:
+        return jsonify(error="'drones' must be a non-empty list (max 100)."), 400
+
+    parsed_rows = []
+    for d in drones:
+        if not isinstance(d, dict):
+            return jsonify(error="Each drone entry must be a JSON object."), 400
+        did = d.get("id")
+        if not isinstance(did, str) or not did.strip() or len(did.strip()) > 32:
+            return jsonify(error="Each drone must have a valid string 'id'."), 400
+        speed, err = _finite_float(d.get("speed"), "speed", 0.0)
+        if err:
+            return err
+        alt, err = _finite_float(d.get("alt"), "alt", 0.0)
+        if err:
+            return err
+        dist, err = _finite_float(d.get("dist"), "dist", 0.0)
+        if err:
+            return err
+        closing, err = _finite_float(d.get("closing"), "closing", 0.0, 1.0)
+        if err:
+            return err
+        parsed_rows.append((did.strip(), [speed, alt, dist, closing, int(bool(d.get("restricted"))), int(bool(d.get("ident")))]))
+
+    out = []
+    for did, features in parsed_rows:
+        risk = float(model.predict_proba([features])[0][1]); cat = category(risk)
         if cat != "Normal":
             seen = db().execute("SELECT 1 FROM alerts WHERE sim_id=? AND drone=? AND category=?",
-                                (j["sim_id"], d["id"], cat)).fetchone()
+                                (sim["id"], did, cat)).fetchone()
             if not seen:
-                msg = f"{d['id']} classified as {cat} risk ({round(risk*100)}%)"
+                msg = f"{did} classified as {cat} risk ({round(risk*100)}%)"
                 db().execute("INSERT INTO alerts(sim_id,drone,category,risk,message,ts) VALUES(?,?,?,?,?,?)",
-                             (j["sim_id"], d["id"], cat, risk, msg, datetime.now().isoformat(" ", "seconds")))
+                             (sim["id"], did, cat, risk, msg, datetime.now().isoformat(" ", "seconds")))
                 db().commit()
-        out.append({"id": d["id"], "risk": round(risk, 2), "score": round(risk * 100), "category": cat})
+        out.append({"id": did, "risk": round(risk, 2), "score": round(risk * 100), "category": cat})
     return jsonify(out)
 
 @app.route("/api/training", methods=["POST"])
 @login_required
 def train_answer():
-    j = request.json; q = QUIZ[j["qid"]]; ok = int(j["choice"] == q["a"])
+    j, err = _json_body()
+    if err:
+        return err
+    qid, err = _int_in_range(j.get("qid"), "qid", 0, len(QUIZ) - 1)
+    if err:
+        return err
+    q = QUIZ[qid]
+    choice, err = _int_in_range(j.get("choice"), "choice", 0, len(q["o"]) - 1)
+    if err:
+        return err
+    ok = int(choice == q["a"])
     db().execute("INSERT INTO training(user,qid,correct,ts) VALUES(?,?,?,?)",
-                 (session["user"], j["qid"], ok, datetime.now().isoformat(" ", "seconds")))
+                 (session["user"], qid, ok, datetime.now().isoformat(" ", "seconds")))
     db().commit()
     return jsonify(correct=bool(ok), why=q["why"], answer=q["a"])
 
@@ -247,5 +348,5 @@ if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 5000)),
-        debug=os.environ.get("FLASK_DEBUG", "1") == "1",
+        debug=os.environ.get("FLASK_DEBUG", "0") == "1",
     )

@@ -10,3 +10,7 @@ services:
         value: 3.11.11
       - key: SECRET_KEY
         generateValue: true
+      - key: FLASK_DEBUG
+        value: "0"
+      - key: ENABLE_DEMO_USERS
+        value: "0"

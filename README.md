@@ -17,10 +17,7 @@ This repository contains **two setups**:
    pip install -r requirements.txt
    python app.py
    ```
-3. Open `http://127.0.0.1:5000` in your browser.
-4. **Demo Login Credentials:**
-   - `admin / admin123` — View simulations, alerts, and training data across all users (`admin` role)
-   - `user / user123` — View only your own simulations, alerts, and training data (`user` role)
+3. Open `http://127.0.0.1:5000` in your browser and register an account at `/register` (or set `ENABLE_DEMO_USERS=1` / `ADMIN_PASSWORD` in your environment for local demo accounts; demo accounts are disabled by default in production).
 
 ### Modules (For PPT Slide 7)
 | Module | File | Description |
